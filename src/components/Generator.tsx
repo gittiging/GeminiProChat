@@ -4,6 +4,7 @@ import { generateSignature } from '@/utils/auth'
 import IconClear from './icons/Clear'
 import IconX from './icons/X'
 import Picture from './icons/Picture'
+import IconSettings from './icons/Settings'
 import MessageItem from './MessageItem'
 import ErrorMessageItem from './ErrorMessageItem'
 import type { ChatMessage, ErrorMessage } from '@/types'
@@ -17,6 +18,8 @@ export default () => {
   const [controller, setController] = createSignal<AbortController>(null)
   const [isStick, setStick] = createSignal(false)
   const [showComingSoon, setShowComingSoon] = createSignal(false)
+  const [enterToSend, setEnterToSend] = createSignal(true)
+  const [showSettings, setShowSettings] = createSignal(false)
   const maxHistoryMessages = parseInt(import.meta.env.PUBLIC_MAX_HISTORY_MESSAGES || '99')
 
   createEffect(() => (isStick() && smoothToBottom()))
@@ -36,12 +39,24 @@ export default () => {
 
       if (localStorage.getItem('stickToBottom') === 'stick')
         setStick(true)
+
+      const savedEnterToSend = localStorage.getItem('enterToSend')
+      if (savedEnterToSend !== null)
+        setEnterToSend(savedEnterToSend === 'true')
     } catch (err) {
       console.error(err)
     }
 
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement
+      if (showSettings() && !target.closest('.settings-dropdown') && !target.closest('.settings-btn'))
+        setShowSettings(false)
+    }
+
+    window.addEventListener('click', handleClickOutside)
     window.addEventListener('beforeunload', handleBeforeUnload)
     onCleanup(() => {
+      window.removeEventListener('click', handleClickOutside)
       window.removeEventListener('beforeunload', handleBeforeUnload)
     })
   })
@@ -197,13 +212,26 @@ export default () => {
   }
 
   const handleKeydown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      inputRef.blur()
+      return
+    }
+
     if (e.isComposing || e.shiftKey)
       return
 
     if (e.key === 'Enter') {
-      e.preventDefault()
-      handleButtonClick()
+      if (enterToSend()) {
+        e.preventDefault()
+        handleButtonClick()
+      }
     }
+  }
+
+  const toggleEnterToSend = () => {
+    const newValue = !enterToSend()
+    setEnterToSend(newValue)
+    localStorage.setItem('enterToSend', String(newValue))
   }
 
   const handlePictureUpload = () => {
@@ -254,29 +282,61 @@ export default () => {
           </div>
         )}
       >
-        <div class="gen-text-wrapper relative">
-          <button title="Picture" onClick={handlePictureUpload} class="absolute left-1rem top-50% translate-y-[-50%]">
-            <Picture />
-          </button>
-          <textarea
-            ref={inputRef!}
-            onKeyDown={handleKeydown}
-            placeholder="Enter something..."
-            autocomplete="off"
-            autofocus
-            onInput={() => {
-              inputRef.style.height = 'auto'
-              inputRef.style.height = `${inputRef.scrollHeight}px`
-            }}
-            rows="1"
-            class="gen-textarea"
-          />
-          <button onClick={handleButtonClick} gen-slate-btn>
-            Send
-          </button>
-          <button title="Clear" onClick={clear} gen-slate-btn>
-            <IconClear />
-          </button>
+        <div>
+          <div class="gen-text-wrapper relative">
+            <button title="Picture" onClick={handlePictureUpload} class="absolute left-1rem top-50% translate-y-[-50%]">
+              <Picture />
+            </button>
+            <textarea
+              ref={inputRef!}
+              onKeyDown={handleKeydown}
+              placeholder="Enter something..."
+              autocomplete="off"
+              autofocus
+              onInput={() => {
+                inputRef.style.height = 'auto'
+                inputRef.style.height = `${inputRef.scrollHeight}px`
+              }}
+              rows="1"
+              class="gen-textarea"
+            />
+            <button onClick={handleButtonClick} gen-slate-btn>
+              Send
+            </button>
+            <button title="Clear" onClick={clear} gen-slate-btn>
+              <IconClear />
+            </button>
+            <div class="relative inline-block">
+              <button
+                title="Input Settings"
+                onClick={() => setShowSettings(!showSettings())}
+                gen-slate-btn
+                class="settings-btn"
+              >
+                <IconSettings />
+              </button>
+              <Show when={showSettings()}>
+                <div class="settings-dropdown absolute bottom-full right-0 mb-2 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 p-3 min-w-[200px] z-10">
+                  <div class="flex items-center justify-between">
+                    <label class="text-sm cursor-pointer flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={enterToSend()}
+                        onChange={toggleEnterToSend}
+                        class="cursor-pointer"
+                      />
+                      <span>Press Enter to send</span>
+                    </label>
+                  </div>
+                </div>
+              </Show>
+            </div>
+          </div>
+          <div class="text-xs op-50 mt-1 px-1">
+            {enterToSend()
+              ? 'Enter to send • Shift+Enter for newline'
+              : 'Enter for newline • Use Send button to send'}
+          </div>
         </div>
       </Show>
       {/* <div class="fixed bottom-5 left-5 rounded-md hover:bg-slate/10 w-fit h-fit transition-colors active:scale-90" class:stick-btn-on={isStick()}>
